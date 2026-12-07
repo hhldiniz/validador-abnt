@@ -1,0 +1,44 @@
+UNIVERSIDADE FEDERAL DE EXEMPLO
+MARIA DA SILVA
+TECNOLOGIAS DIGITAIS NO ENSINO SUPERIOR
+Belo Horizonte
+2026
+
+Trabalho de Conclusão de Curso apresentado como requisito parcial para obtenção do grau de Licenciada em Pedagogia.
+
+Aprovado em: 10/12/2026. BANCA EXAMINADORA
+
+RESUMO
+
+Este trabalho investiga o uso de tecnologias digitais no ensino superior brasileiro, com foco nas práticas de aprendizagem ativa adotadas por docentes de cursos de graduação. O objetivo geral é compreender de que modo essas ferramentas influenciam o engajamento dos estudantes e os resultados de aprendizagem. A pesquisa adota abordagem qualitativa, com revisão bibliográfica e estudo de caso realizado em uma instituição pública, por meio de entrevistas semiestruturadas com professores e questionários aplicados a alunos. Os dados foram analisados pela técnica de análise de conteúdo, o que permitiu identificar categorias relacionadas à infraestrutura, à formação docente e à cultura institucional. Os resultados indicam que o uso planejado das tecnologias amplia a participação dos estudantes, mas depende de apoio institucional contínuo e de formação pedagógica específica. Conclui-se que a adoção de tecnologias digitais deve estar articulada a um projeto pedagógico claro, a políticas de capacitação e a mecanismos de avaliação que considerem a diversidade dos contextos de ensino e as condições concretas de trabalho docente nas universidades.
+
+Palavras-chave: tecnologias digitais; aprendizagem ativa; ensino superior.
+
+ABSTRACT
+
+This study investigates the use of digital technologies in Brazilian higher education, focusing on active learning practices adopted by undergraduate teachers. The main objective is to understand how these tools influence student engagement and learning outcomes. The research adopts a qualitative approach, with a literature review and a case study carried out in a public institution, through semi-structured interviews with teachers and questionnaires applied to students. Data were analyzed using content analysis, which made it possible to identify categories related to infrastructure, teacher training and institutional culture. The results indicate that the planned use of technologies increases student participation, but depends on continuous institutional support and specific pedagogical training. It is concluded that the adoption of digital technologies must be linked to a clear pedagogical project, to training policies and to evaluation mechanisms that consider the diversity of teaching contexts and the concrete working conditions of teachers in Brazilian public universities.
+
+Keywords: digital technologies; active learning; higher education.
+
+SUMÁRIO
+
+1 INTRODUÇÃO .......... 9
+2 DESENVOLVIMENTO .......... 10
+3 CONCLUSÃO .......... 11
+REFERÊNCIAS .......... 12
+
+1 INTRODUÇÃO
+
+Segundo Silva (2020, p. 15), A pesquisa analisa a aplicação de tecnologias digitais no ensino superior e discute como ferramentas de apoio podem favorecer a aprendizagem ativa dos estudantes em diferentes contextos institucionais, considerando a infraestrutura disponível, a formação docente e as políticas de avaliação. 
+
+2 DESENVOLVIMENTO
+
+A pesquisa analisa a aplicação de tecnologias digitais no ensino superior e discute como ferramentas de apoio podem favorecer a aprendizagem ativa dos estudantes em diferentes contextos institucionais, considerando a infraestrutura disponível, a formação docente e as políticas de avaliação. (Silva, 2020).
+
+3 CONCLUSÃO
+
+A pesquisa analisa a aplicação de tecnologias digitais no ensino superior e discute como ferramentas de apoio podem favorecer a aprendizagem ativa dos estudantes em diferentes contextos institucionais, considerando a infraestrutura disponível, a formação docente e as políticas de avaliação. 
+
+REFERÊNCIAS
+
+SILVA, Ana Maria. Tecnologia e ensino: desafios contemporâneos. São Paulo: Cortez, 2020.

@@ -1,0 +1,21 @@
+[package]
+name = "validador_abnt"
+version = "0.1.0"
+edition = "2024"
+description = "Valida se um TCC (.docx, .odt ou .txt) segue as normas da ABNT"
+
+[[bin]]
+name = "validador-abnt"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.38.0"
+quick-xml = "0.42.0"
+regex = "1.13.2"
+rfd = "0.18.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[profile.release]
+opt-level = 3
+strip = true
+lto = "thin"
