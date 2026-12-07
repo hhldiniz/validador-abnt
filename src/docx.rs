@@ -655,16 +655,15 @@ fn read_sect(s: &Element, idx: usize) -> SectInfo {
 // Entrada principal
 // ---------------------------------------------------------------------------
 
-fn read_part(zip: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Option<String> {
+fn read_part(zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, name: &str) -> Option<String> {
     let mut f = zip.by_name(name).ok()?;
     let mut s = String::new();
     f.read_to_string(&mut s).ok()?;
     Some(s)
 }
 
-pub fn load(path: &std::path::Path) -> Result<Document, String> {
-    let file = std::fs::File::open(path).map_err(|e| format!("Não foi possível abrir o arquivo: {e}"))?;
-    let mut zip = zip::ZipArchive::new(file).map_err(|_| "O arquivo não é um .docx válido (não é um pacote ZIP).".to_string())?;
+pub fn load(file_name: &str, bytes: &[u8]) -> Result<Document, String> {
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| "O arquivo não é um .docx válido (não é um pacote ZIP).".to_string())?;
 
     let doc_xml = read_part(&mut zip, "word/document.xml").ok_or("word/document.xml não encontrado: o arquivo não parece ser um .docx.")?;
     let doc = xml::parse(&doc_xml)?;
@@ -923,7 +922,7 @@ pub fn load(path: &std::path::Path) -> Result<Document, String> {
 
     Ok(Document {
         kind: SourceKind::Docx,
-        file_name: path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
+        file_name: file_name.to_string(),
         paragraphs,
         pages: sects.into_iter().map(|(s, _)| s.page).collect(),
         page_numbers,

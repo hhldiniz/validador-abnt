@@ -4,6 +4,9 @@
 //!   validador-abnt                 abre a interface gráfica
 //!   validador-abnt arquivo.docx    abre a interface já com o arquivo validado
 //!   validador-abnt --cli arquivo   imprime o relatório no terminal
+//!
+//! Compilado para `wasm32` (com o Trunk), o mesmo aplicativo roda no navegador:
+//! os arquivos são lidos e validados localmente, sem envio a servidores.
 
 // No Windows, abre só a janela do aplicativo, sem console junto.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -19,7 +22,9 @@ mod xml;
 mod tests;
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
 
 use eframe::egui::{self, Color32, RichText};
 use rules::{Category, Report, Severity};
@@ -37,6 +42,7 @@ fn attach_parent_console() {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
     #[cfg(windows)]
@@ -116,12 +122,51 @@ fn main() -> eframe::Result {
     )
 }
 
+/// Versão web: o aplicativo é desenhado no `<canvas>` de `index.html`.
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    use eframe::wasm_bindgen::JsCast;
+
+    wasm_bindgen_futures::spawn_local(async {
+        let document = eframe::web_sys::window().and_then(|w| w.document()).expect("documento HTML indisponível");
+        let canvas = document
+            .get_element_by_id("app")
+            .and_then(|e| e.dyn_into::<eframe::web_sys::HtmlCanvasElement>().ok())
+            .expect("elemento <canvas id=\"app\"> não encontrado");
+        let result = eframe::WebRunner::new()
+            .start(canvas, eframe::WebOptions::default(), Box::new(|cc| Ok(Box::new(App::new(cc)))))
+            .await;
+        if let Some(loading) = document.get_element_by_id("carregando") {
+            match result {
+                Ok(()) => loading.remove(),
+                Err(e) => {
+                    loading.set_inner_html("<p>Não foi possível iniciar o aplicativo. Veja o console do navegador para detalhes.</p>");
+                    panic!("falha ao iniciar o aplicativo: {e:?}");
+                }
+            }
+        }
+    });
+}
+
+/// Arquivo lido de forma assíncrona no navegador, à espera do próximo quadro:
+/// nome do arquivo e conteúdo (ou a mensagem de erro da leitura).
+#[cfg(target_arch = "wasm32")]
+type Inbox = std::rc::Rc<std::cell::RefCell<Option<(String, Result<Vec<u8>, String>)>>>;
+
 // ---------------------------------------------------------------------------
 // Estado da aplicação
 // ---------------------------------------------------------------------------
 
 struct App {
+    /// Arquivo aberto no disco (só no desktop, onde é possível relê-lo).
+    #[cfg(not(target_arch = "wasm32"))]
     path: Option<PathBuf>,
+    /// Nome do arquivo exibido na barra superior.
+    file_label: Option<String>,
+    #[cfg(target_arch = "wasm32")]
+    inbox: Inbox,
+    #[cfg(target_arch = "wasm32")]
+    ctx: egui::Context,
     report: Option<Report>,
     error: Option<String>,
     show: HashSet<Severity>,
@@ -155,14 +200,21 @@ fn sev_icon(s: Severity) -> &'static str {
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, initial: Option<PathBuf>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, #[cfg(not(target_arch = "wasm32"))] initial: Option<PathBuf>) -> Self {
         let mut style = (*cc.egui_ctx.global_style()).clone();
         style.spacing.item_spacing = egui::vec2(8.0, 6.0);
         style.spacing.button_padding = egui::vec2(10.0, 5.0);
         cc.egui_ctx.set_global_style(style);
 
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut app = Self {
+            #[cfg(not(target_arch = "wasm32"))]
             path: None,
+            file_label: None,
+            #[cfg(target_arch = "wasm32")]
+            inbox: Default::default(),
+            #[cfg(target_arch = "wasm32")]
+            ctx: cc.egui_ctx.clone(),
             report: None,
             error: None,
             show: [Severity::Erro, Severity::Aviso, Severity::Info].into_iter().collect(),
@@ -171,15 +223,16 @@ impl App {
             status: None,
             expand_all: None,
         };
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(p) = initial {
             app.open(p);
         }
         app
     }
 
-    fn open(&mut self, path: PathBuf) {
+    fn show_document(&mut self, label: String, doc: Result<model::Document, String>) {
         self.status = None;
-        match loader::load(&path) {
+        match doc {
             Ok(doc) => {
                 self.report = Some(rules::analyze(&doc));
                 self.error = None;
@@ -189,9 +242,75 @@ impl App {
                 self.error = Some(e);
             }
         }
+        self.file_label = Some(label);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open(&mut self, path: PathBuf) {
+        let doc = loader::load(&path);
+        self.show_document(path.display().to_string(), doc);
         self.path = Some(path);
     }
 
+    /// Valida o arquivo que o navegador terminou de ler, se houver.
+    #[cfg(target_arch = "wasm32")]
+    fn receive(&mut self) {
+        let received = self.inbox.borrow_mut().take();
+        if let Some((name, bytes)) = received {
+            let doc = bytes.and_then(|b| loader::load_bytes(&name, &b));
+            self.show_document(name, doc);
+        }
+    }
+
+    /// Lê um arquivo do navegador em segundo plano e o entrega ao próximo quadro.
+    #[cfg(target_arch = "wasm32")]
+    fn read_async(&self, name: String, read: impl std::future::Future<Output = Result<Vec<u8>, String>> + 'static) {
+        let inbox = self.inbox.clone();
+        let ctx = self.ctx.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let bytes = read.await;
+            *inbox.borrow_mut() = Some((name, bytes));
+            ctx.request_repaint();
+        });
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn pick_file(&mut self) {
+        let dlg = rfd::AsyncFileDialog::new()
+            .set_title("Escolha o TCC para validar")
+            .add_filter("Documentos (.docx, .odt, .txt)", loader::SUPPORTED);
+        let inbox = self.inbox.clone();
+        let ctx = self.ctx.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Some(f) = dlg.pick_file().await {
+                let bytes = f.read().await;
+                *inbox.borrow_mut() = Some((f.file_name(), Ok(bytes)));
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn export(&mut self) {
+        let Some(r) = &self.report else { return };
+        let text = r.to_text();
+        let name = format!("relatorio-abnt-{}.txt", self.file_stem());
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Some(dest) = rfd::AsyncFileDialog::new().set_file_name(name).save_file().await {
+                let _ = dest.write(text.as_bytes()).await;
+            }
+        });
+    }
+
+    fn file_stem(&self) -> String {
+        self.file_label
+            .as_deref()
+            .and_then(|l| Path::new(l).file_stem())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "tcc".into())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn pick_file(&mut self) {
         let mut dlg = rfd::FileDialog::new()
             .set_title("Escolha o TCC para validar")
@@ -205,14 +324,10 @@ impl App {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn export(&mut self) {
         let Some(r) = &self.report else { return };
-        let stem = self
-            .path
-            .as_ref()
-            .and_then(|p| p.file_stem())
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "tcc".into());
+        let stem = self.file_stem();
         let mut dlg = rfd::FileDialog::new()
             .set_title("Salvar relatório")
             .set_file_name(format!("relatorio-abnt-{stem}.txt"))
@@ -238,9 +353,20 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
 
         // Arrastar e soltar.
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
-        if let Some(p) = dropped.into_iter().next() {
-            self.open(p);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
+            if let Some(p) = dropped.into_iter().next() {
+                self.open(p);
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(f) = ctx.input(|i| i.raw.dropped_files.first().cloned()) {
+                let name = f.path().to_string_lossy().into_owned();
+                self.read_async(name, async move { f.bytes_async().await });
+            }
+            self.receive();
         }
         let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
 
@@ -248,6 +374,7 @@ impl eframe::App for App {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O)) {
             self.pick_file();
         }
+        #[cfg(not(target_arch = "wasm32"))]
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F5)) {
             if let Some(p) = self.path.clone() {
                 self.open(p);
@@ -263,18 +390,22 @@ impl eframe::App for App {
                 if ui.button("📂 Abrir documento…").on_hover_text("Ctrl+O").clicked() {
                     self.pick_file();
                 }
-                let has_path = self.path.is_some();
-                if ui.add_enabled(has_path, egui::Button::new("⟳ Revalidar")).on_hover_text("F5 — relê o arquivo após editá-lo").clicked() {
-                    if let Some(p) = self.path.clone() {
-                        self.open(p);
+                // No navegador não é possível reler o arquivo: basta abri-lo de novo.
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let has_path = self.path.is_some();
+                    if ui.add_enabled(has_path, egui::Button::new("⟳ Revalidar")).on_hover_text("F5 — relê o arquivo após editá-lo").clicked() {
+                        if let Some(p) = self.path.clone() {
+                            self.open(p);
+                        }
                     }
                 }
                 if ui.add_enabled(self.report.is_some(), egui::Button::new("💾 Exportar relatório…")).clicked() {
                     self.export();
                 }
-                if let Some(p) = &self.path {
+                if let Some(l) = &self.file_label {
                     ui.separator();
-                    ui.label(RichText::new(p.display().to_string()).small().weak());
+                    ui.label(RichText::new(l).small().weak());
                 }
             });
             if let Some(s) = &self.status {
@@ -325,6 +456,9 @@ fn welcome(ui: &mut egui::Ui) {
         ui.label(RichText::new("Abra ou arraste o arquivo do seu TCC para esta janela").size(20.0).strong());
         ui.add_space(4.0);
         ui.label(RichText::new("Formatos: Word (.docx), LibreOffice (.odt) e texto puro (.txt/.md)").weak());
+        if cfg!(target_arch = "wasm32") {
+            ui.label(RichText::new("O arquivo é lido e validado no seu navegador: nada é enviado para servidores.").small().weak());
+        }
         ui.add_space(18.0);
     });
     ui.columns(2, |cols| {

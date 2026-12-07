@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Valida se um TCC (.docx, .odt ou .txt) segue as normas da ABNT">
+    <title>Validador ABNT — TCC</title>
+
+    <!-- Trunk compila o binário para WebAssembly e gera o JavaScript de inicialização. -->
+    <link data-trunk rel="rust" data-bin="validador-abnt" data-wasm-opt="2">
+
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #1b1b1b;
+            color: #d0d0d0;
+            font-family: system-ui, sans-serif;
+        }
+
+        canvas#app {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #carregando {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 24px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="app"></canvas>
+    <div id="carregando"><p>Carregando o Validador ABNT…</p></div>
+    <noscript>Este aplicativo precisa de JavaScript e WebAssembly habilitados.</noscript>
+</body>
+</html>
