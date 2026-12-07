@@ -46,6 +46,13 @@ jobs:
           # `strip = true` (perfil release) remove a seção `target_features` do .wasm, e sem ela o
           # wasm-opt rejeita as instruções de bulk memory. O wasm-bindgen já descarta os símbolos.
           CARGO_PROFILE_RELEASE_STRIP: "false"
+      # Nos PRs, o site gerado fica disponível como artefato para testar antes do merge.
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist
+          retention-days: 7
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v4
         with:
