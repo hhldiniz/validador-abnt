@@ -26,13 +26,13 @@ cargo run --release -- --cli meu_tcc.docx  # relatório no terminal (código de 
 Na interface: **Abrir documento…** (Ctrl+O) ou arraste o arquivo para a janela.
 **Revalidar** (F5) relê o arquivo depois de você editá-lo. **Exportar relatório…** salva tudo em `.txt`.
 
-## Web version
+## Versão web
 
-The app also runs in the browser at <https://hhldiniz.github.io/validador-abnt/>. Files are read and
-validated locally, in WebAssembly; nothing is uploaded. "Revalidar" is not available there: open the file again instead.
+O aplicativo também roda no navegador, em <https://hhldiniz.github.io/validador-abnt/>. Os arquivos são lidos e
+validados localmente, em WebAssembly; nada é enviado para servidores. Lá não há o botão **Revalidar**: abra o arquivo de novo.
 
-The CI workflow (`.github/workflows/ci.yml`) builds it with [Trunk](https://trunkrs.dev) and deploys it to
-GitHub Pages on every push to `main`. To run it locally:
+O workflow de CI (`.github/workflows/ci.yml`) compila essa versão com o [Trunk](https://trunkrs.dev) e a publica no
+GitHub Pages a cada push na `main`. Para rodá-la localmente:
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -82,7 +82,7 @@ cargo test                           # roda os testes com os exemplos
 
 Código em `src/`: `docx.rs` e `odt.rs` leem os arquivos para o modelo comum de `model.rs`;
 `rules.rs` contém todas as regras; `main.rs` é a interface (egui/eframe).
-`index.html` is the page Trunk uses to build the web version.
+`index.html` é a página que o Trunk usa para gerar a versão web.
 
 ## Licença
 
