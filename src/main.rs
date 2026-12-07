@@ -5,6 +5,9 @@
 //!   validador-abnt arquivo.docx    abre a interface já com o arquivo validado
 //!   validador-abnt --cli arquivo   imprime o relatório no terminal
 
+// No Windows, abre só a janela do aplicativo, sem console junto.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod docx;
 mod loader;
 mod model;
@@ -21,8 +24,25 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{self, Color32, RichText};
 use rules::{Category, Report, Severity};
 
+/// Aplicativos gráficos do Windows não têm console: nos modos de terminal,
+/// conecta-se ao console de quem chamou o programa para que a saída apareça.
+#[cfg(windows)]
+fn attach_parent_console() {
+    unsafe extern "system" {
+        fn AttachConsole(process_id: u32) -> i32;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(windows)]
+    if args.iter().any(|a| a == "--cli" || a == "--dump") {
+        attach_parent_console();
+    }
     if args.iter().any(|a| a == "--dump") {
         // Diagnóstico: mostra os parágrafos como o leitor os interpretou.
         for f in args.iter().filter(|a| !a.starts_with("--")) {
