@@ -293,12 +293,10 @@ impl App {
     #[cfg(target_arch = "wasm32")]
     fn export(&mut self) {
         let Some(r) = &self.report else { return };
-        let text = r.to_text();
         let name = format!("relatorio-abnt-{}.txt", self.file_stem());
-        wasm_bindgen_futures::spawn_local(async move {
-            if let Some(dest) = rfd::AsyncFileDialog::new().set_file_name(name).save_file().await {
-                let _ = dest.write(text.as_bytes()).await;
-            }
+        self.status = Some(match download(&name, &r.to_text()) {
+            Ok(()) => format!("Relatório baixado: {name}"),
+            Err(e) => format!("Não foi possível baixar o relatório: {e}"),
         });
     }
 
@@ -344,6 +342,28 @@ impl App {
     }
 }
 
+/// Baixa `text` como um arquivo `.txt`, direto pelo navegador.
+#[cfg(target_arch = "wasm32")]
+fn download(name: &str, text: &str) -> Result<(), String> {
+    use eframe::wasm_bindgen::{JsCast, JsValue};
+
+    let js_err = |e: JsValue| e.as_string().unwrap_or_else(|| format!("{e:?}"));
+    let document = web_sys::window().and_then(|w| w.document()).ok_or("documento HTML indisponível")?;
+    let options = web_sys::BlobPropertyBag::new();
+    options.set_type("text/plain;charset=utf-8");
+    let parts = js_sys::Array::of1(&JsValue::from_str(text));
+    let blob = web_sys::Blob::new_with_str_sequence_and_options(&parts, &options).map_err(js_err)?;
+    let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(js_err)?;
+    let link: web_sys::HtmlAnchorElement = document.create_element("a").map_err(js_err)?.unchecked_into();
+    link.set_href(&url);
+    link.set_download(name);
+    link.click();
+    web_sys::Url::revoke_object_url(&url).map_err(js_err)
+}
+
+/// Abaixo desta largura (celulares, janelas estreitas) o resumo sai da lateral.
+const NARROW_WIDTH: f32 = 760.0;
+
 // ---------------------------------------------------------------------------
 // Interface
 // ---------------------------------------------------------------------------
@@ -381,12 +401,16 @@ impl eframe::App for App {
             }
         }
 
+        let narrow = ctx.content_rect().width() < NARROW_WIDTH;
+
         egui::Panel::top("barra").show(ui, |ui| {
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.heading(RichText::new("Validador ABNT").strong());
-                ui.label(RichText::new("Trabalho de Conclusão de Curso").weak());
-                ui.separator();
+                if !narrow {
+                    ui.label(RichText::new("Trabalho de Conclusão de Curso").weak());
+                    ui.separator();
+                }
                 if ui.button("📂 Abrir documento…").on_hover_text("Ctrl+O").clicked() {
                     self.pick_file();
                 }
@@ -405,7 +429,7 @@ impl eframe::App for App {
                 }
                 if let Some(l) = &self.file_label {
                     ui.separator();
-                    ui.label(RichText::new(l).small().weak());
+                    ui.label(RichText::new(l).weak());
                 }
             });
             if let Some(s) = &self.status {
@@ -414,7 +438,7 @@ impl eframe::App for App {
             ui.add_space(4.0);
         });
 
-        if let Some(report) = self.report.clone() {
+        if let Some(report) = self.report.clone().filter(|_| !narrow) {
             egui::Panel::left("resumo").resizable(true).default_size(290.0).min_size(240.0).show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| self.sidebar(ui, &report));
             });
@@ -435,8 +459,18 @@ impl eframe::App for App {
                 return;
             }
             match self.report.clone() {
-                None => welcome(ui),
-                Some(r) => self.findings(ui, &r),
+                None => welcome(ui, narrow),
+                Some(r) => {
+                    if narrow {
+                        // Em telas estreitas, o resumo vira uma seção recolhível acima dos resultados.
+                        let title = format!("Resumo e filtros · {:.0}% de conformidade", r.score());
+                        egui::CollapsingHeader::new(RichText::new(title).strong()).id_salt("resumo-estreito").show(ui, |ui| {
+                            egui::ScrollArea::vertical().id_salt("resumo-rolagem").max_height(ui.available_height() * 0.6).show(ui, |ui| self.sidebar(ui, &r));
+                        });
+                        ui.separator();
+                    }
+                    self.findings(ui, &r);
+                }
             }
         });
     }
@@ -448,56 +482,70 @@ fn drop_hint(ui: &mut egui::Ui, text: &str) {
     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(22.0), BLUE);
 }
 
-fn welcome(ui: &mut egui::Ui) {
-    ui.add_space(40.0);
-    ui.vertical_centered(|ui| {
-        ui.label(RichText::new("📄").size(56.0));
-        ui.add_space(6.0);
-        ui.label(RichText::new("Abra ou arraste o arquivo do seu TCC para esta janela").size(20.0).strong());
-        ui.add_space(4.0);
-        ui.label(RichText::new("Formatos: Word (.docx), LibreOffice (.odt) e texto puro (.txt/.md)").weak());
-        if cfg!(target_arch = "wasm32") {
-            ui.label(RichText::new("O arquivo é lido e validado no seu navegador: nada é enviado para servidores.").small().weak());
-        }
-        ui.add_space(18.0);
-    });
-    ui.columns(2, |cols| {
-        cols[0].group(|ui| {
-            ui.label(RichText::new("O que é verificado").strong());
-            for l in [
-                "Elementos obrigatórios e ordem (capa, folha de rosto, resumos, sumário…)",
-                "Papel A4 e margens (3 cm sup./esq., 2 cm inf./dir.)",
-                "Fonte 12, espaçamento 1,5, recuo e alinhamento",
-                "Títulos: numeração progressiva, alinhamento, nova página",
-                "Resumo (150–500 palavras) e palavras-chave",
-                "Citações longas (recuo 4 cm), página em citações diretas",
-                "Referências: ordem alfabética, espaçamento, \"Acesso em\"",
-                "Ilustrações: identificação acima, fonte abaixo",
-                "Paginação no canto superior direito",
-            ] {
-                ui.label(format!("• {l}"));
+fn welcome(ui: &mut egui::Ui, narrow: bool) {
+    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        ui.add_space(if narrow { 16.0 } else { 40.0 });
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new("📄").size(56.0));
+            ui.add_space(6.0);
+            let target = if cfg!(target_arch = "wasm32") { "esta página" } else { "esta janela" };
+            ui.label(RichText::new(format!("Abra ou arraste o arquivo do seu TCC para {target}")).size(20.0).strong());
+            ui.add_space(4.0);
+            ui.label(RichText::new("Formatos: Word (.docx), LibreOffice (.odt) e texto puro (.txt/.md)").weak());
+            if cfg!(target_arch = "wasm32") {
+                ui.label(RichText::new("O arquivo é lido e validado no seu navegador: nada é enviado para servidores.").weak());
             }
+            ui.add_space(18.0);
         });
-        cols[1].group(|ui| {
-            ui.label(RichText::new("Normas de referência").strong());
-            for l in [
-                "NBR 14724:2011 — Trabalhos acadêmicos",
-                "NBR 6024:2012 — Numeração progressiva",
-                "NBR 6027:2012 — Sumário",
-                "NBR 6028:2021 — Resumo",
-                "NBR 10520:2023 — Citações",
-                "NBR 6023:2018 — Referências",
-            ] {
-                ui.label(format!("• {l}"));
-            }
+        if narrow {
+            ui.group(checked_items);
             ui.add_space(8.0);
-            ui.label(
-                RichText::new("O validador apenas aponta problemas; ele não altera o documento. Algumas regras são heurísticas e devem ser conferidas com o manual da sua instituição.")
-                    .small()
-                    .weak(),
-            );
-        });
+            ui.group(reference_norms);
+        } else {
+            ui.columns(2, |cols| {
+                cols[0].group(checked_items);
+                cols[1].group(reference_norms);
+            });
+        }
     });
+}
+
+fn checked_items(ui: &mut egui::Ui) {
+    ui.set_width(ui.available_width());
+    ui.label(RichText::new("O que é verificado").strong());
+    for l in [
+        "Elementos obrigatórios e ordem (capa, folha de rosto, resumos, sumário…)",
+        "Papel A4 e margens (3 cm sup./esq., 2 cm inf./dir.)",
+        "Fonte 12, espaçamento 1,5, recuo e alinhamento",
+        "Títulos: numeração progressiva, alinhamento, nova página",
+        "Resumo (150–500 palavras) e palavras-chave",
+        "Citações longas (recuo 4 cm), página em citações diretas",
+        "Referências: ordem alfabética, espaçamento, \"Acesso em\"",
+        "Ilustrações: identificação acima, fonte abaixo",
+        "Paginação no canto superior direito",
+    ] {
+        ui.label(format!("• {l}"));
+    }
+}
+
+fn reference_norms(ui: &mut egui::Ui) {
+    ui.set_width(ui.available_width());
+    ui.label(RichText::new("Normas de referência").strong());
+    for l in [
+        "NBR 14724:2011 — Trabalhos acadêmicos",
+        "NBR 6024:2012 — Numeração progressiva",
+        "NBR 6027:2012 — Sumário",
+        "NBR 6028:2021 — Resumo",
+        "NBR 10520:2023 — Citações",
+        "NBR 6023:2018 — Referências",
+    ] {
+        ui.label(format!("• {l}"));
+    }
+    ui.add_space(8.0);
+    ui.label(
+        RichText::new("O validador apenas aponta problemas; ele não altera o documento. Algumas regras são heurísticas e devem ser conferidas com o manual da sua instituição.")
+            .weak(),
+    );
 }
 
 fn badge(ui: &mut egui::Ui, text: &str, color: Color32) {
@@ -574,7 +622,7 @@ impl App {
     }
 
     fn findings(&mut self, ui: &mut egui::Ui, r: &Report) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("🔎");
             ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Filtrar por texto…").desired_width(260.0));
             if !self.search.is_empty() && ui.small_button("✖").clicked() {

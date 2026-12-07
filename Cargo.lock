@@ -3468,10 +3468,12 @@ name = "validador_abnt"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "js-sys",
  "quick-xml 0.42.0",
  "regex",
  "rfd",
  "wasm-bindgen-futures",
+ "web-sys",
  "zip",
 ]
 
