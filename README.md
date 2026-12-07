@@ -68,3 +68,7 @@ cargo test                           # roda os testes com os exemplos
 
 Código em `src/`: `docx.rs` e `odt.rs` leem os arquivos para o modelo comum de `model.rs`;
 `rules.rs` contém todas as regras; `main.rs` é a interface (egui/eframe).
+
+## Licença
+
+Distribuído sob a licença MIT. Veja [LICENSE](LICENSE).
